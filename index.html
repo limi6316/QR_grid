@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>QR그리드 – 무료 QR코드 생성기</title>
+<meta name="description" content="텍스트나 URL을 입력하면 QR코드를 즉시 만들고 PNG 이미지로 다운로드할 수 있는 무료 웹 도구입니다.">
+<meta property="og:title" content="QR그리드 – 무료 QR코드 생성기">
+<meta property="og:description" content="텍스트나 URL을 입력하면 QR코드를 즉시 만들고 다운로드할 수 있어요.">
+<meta property="og:type" content="website">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #F5F6F3;
+    --surface: #FFFFFF;
+    --ink: #14161B;
+    --ink-soft: #52565F;
+    --ink-faint: #6B6F79;
+    --accent: #2B4FDB;
+    --accent-hover: #2242C4;
+    --accent-soft: #E7EBFC;
+    --border: #E2E4DD;
+    --radius-lg: 20px;
+    --radius-md: 12px;
+    --radius-sm: 8px;
+    --mono: 'JetBrains Mono', 'Courier New', monospace;
+    --display: 'Space Grotesk', -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: var(--display);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 0 24px;
+  }
+
+  /* Header */
+  header { padding: 28px 0; }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 20px;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+  }
+  .brand svg { color: var(--accent); flex-shrink: 0; }
+
+  /* Hero */
+  .hero { padding: 20px 0 8px; max-width: 640px; }
+  .hero h1 {
+    font-size: clamp(30px, 5vw, 44px);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    margin: 0 0 12px;
+  }
+  .hero p { font-size: 17px; color: var(--ink-soft); margin: 0; }
+
+  /* Tool grid */
+  .tool {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    margin: 40px 0 64px;
+  }
+  @media (max-width: 860px) {
+    .tool { grid-template-columns: 1fr; }
+  }
+
+  .panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 28px;
+  }
+
+  .field { margin-bottom: 22px; }
+  .field:last-child { margin-bottom: 0; }
+  .field > label {
+    display: block;
+    font-family: var(--mono);
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ink-faint);
+    margin-bottom: 8px;
+  }
+
+  textarea#text-input {
+    width: 100%;
+    min-height: 120px;
+    padding: 14px 16px;
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius-md);
+    font-family: inherit;
+    font-size: 15px;
+    color: var(--ink);
+    resize: vertical;
+    background: var(--bg);
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+  textarea#text-input:focus {
+    outline: none;
+    border-color: var(--accent);
+    background: var(--surface);
+  }
+  textarea#text-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .size-group { display: flex; gap: 8px; flex-wrap: wrap; }
+  .size-btn {
+    padding: 9px 16px;
+    border: 1.5px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--ink-soft);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .size-btn:hover { border-color: var(--accent); color: var(--ink); }
+  .size-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .size-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .color-row { display: flex; gap: 24px; }
+  @media (max-width: 420px) { .color-row { flex-direction: column; gap: 16px; } }
+  .color-field { flex: 1; min-width: 0; }
+  .color-input-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 8px 12px;
+    background: var(--bg);
+  }
+  input[type="color"] {
+    width: 32px;
+    height: 32px;
+    border: none;
+    border-radius: 6px;
+    padding: 0;
+    cursor: pointer;
+    background: none;
+  }
+  input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
+  input[type="color"]::-webkit-color-swatch { border: none; border-radius: 6px; }
+  .color-hex { font-family: var(--mono); font-size: 13px; color: var(--ink-soft); }
+
+  .hint { font-size: 13px; color: var(--ink-faint); margin-top: 14px; line-height: 1.5; }
+
+  /* Preview panel */
+  .preview-panel { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; }
+  .preview-frame {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1;
+    max-width: 320px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+  .corner { position: absolute; width: 22px; height: 22px; border: 3px solid var(--accent); }
+  .corner-tl { top: 0; left: 0; border-right: none; border-bottom: none; border-radius: 6px 0 0 0; }
+  .corner-tr { top: 0; right: 0; border-left: none; border-bottom: none; border-radius: 0 6px 0 0; }
+  .corner-bl { bottom: 0; left: 0; border-right: none; border-top: none; border-radius: 0 0 0 6px; }
+  .corner-br { bottom: 0; right: 0; border-left: none; border-top: none; border-radius: 0 0 6px 0; }
+
+  #qr-canvas { max-width: 100%; height: auto !important; display: none; border-radius: 4px; }
+  @keyframes assemble {
+    from { opacity: 0; transform: scale(0.92); }
+    to { opacity: 1; transform: scale(1); }
+  }
+  #qr-canvas.assemble { animation: assemble 0.35s ease-out; }
+
+  .empty-state { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; color: var(--ink-faint); padding: 0 12px; }
+  .empty-state svg { margin-bottom: 8px; opacity: 0.45; }
+  .empty-state strong { color: var(--ink-soft); font-size: 15px; font-weight: 500; }
+  .empty-state span { font-size: 13px; }
+
+  .download-btn {
+    width: 100%;
+    padding: 14px 24px;
+    border: none;
+    border-radius: var(--radius-md);
+    background: var(--accent);
+    color: #fff;
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+  .download-btn:hover:not(:disabled) { background: var(--accent-hover); transform: translateY(-1px); }
+  .download-btn:disabled { background: var(--border); color: var(--ink-faint); cursor: not-allowed; }
+  .download-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* Content section */
+  .content { border-top: 1px solid var(--border); padding: 56px 0 40px; }
+  .content h2 { font-size: 22px; font-weight: 700; margin: 0 0 20px; letter-spacing: -0.01em; }
+  .content-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; margin-bottom: 48px; }
+  @media (max-width: 720px) { .content-grid { grid-template-columns: 1fr; gap: 36px; } }
+
+  .steps { list-style: none; padding: 0; margin: 0; counter-reset: step; }
+  .steps li {
+    counter-increment: step;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 10px 0;
+    font-size: 15px;
+    color: var(--ink-soft);
+  }
+  .steps li::before {
+    content: counter(step);
+    flex-shrink: 0;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .use-cases { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .use-cases li { font-size: 14px; color: var(--ink-soft); padding: 12px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); }
+
+  dl { margin: 0; }
+  .faq-item { padding: 18px 0; border-top: 1px solid var(--border); }
+  .faq-item:first-child { border-top: none; padding-top: 0; }
+  .faq-item dt { font-weight: 600; font-size: 15px; margin-bottom: 6px; }
+  .faq-item dd { margin: 0; font-size: 14px; color: var(--ink-soft); line-height: 1.6; }
+
+  footer { border-top: 1px solid var(--border); padding: 24px 0 40px; font-size: 13px; color: var(--ink-faint); }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="brand" aria-hidden="false">
+      <svg width="26" height="26" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <rect x="2" y="2" width="24" height="24" rx="3" stroke="currentColor" stroke-width="3"/>
+        <rect x="10" y="10" width="8" height="8" rx="1" fill="currentColor"/>
+      </svg>
+      QR그리드
+    </div>
+  </header>
+
+  <section class="hero">
+    <h1>무료 QR코드 생성기</h1>
+    <p>텍스트나 링크를 입력하면 실시간으로 QR코드가 만들어져요. 완성되면 바로 이미지로 저장하세요.</p>
+  </section>
+
+  <section class="tool">
+    <div class="panel controls">
+      <div class="field">
+        <label for="text-input">텍스트 또는 URL</label>
+        <textarea id="text-input" placeholder="예: https://example.com" aria-label="QR코드로 변환할 텍스트"></textarea>
+      </div>
+
+      <div class="field">
+        <label id="size-label">크기</label>
+        <div class="size-group" role="group" aria-labelledby="size-label">
+          <button type="button" class="size-btn" data-size="200">작게</button>
+          <button type="button" class="size-btn active" data-size="300">보통</button>
+          <button type="button" class="size-btn" data-size="400">크게</button>
+          <button type="button" class="size-btn" data-size="500">아주 크게</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="color-row">
+          <div class="color-field">
+            <label for="fg-color">코드 색상</label>
+            <div class="color-input-wrap">
+              <input type="color" id="fg-color" value="#14161b">
+              <span class="color-hex" id="fg-hex">#14161B</span>
+            </div>
+          </div>
+          <div class="color-field">
+            <label for="bg-color">배경 색상</label>
+            <div class="color-input-wrap">
+              <input type="color" id="bg-color" value="#ffffff">
+              <span class="color-hex" id="bg-hex">#FFFFFF</span>
+            </div>
+          </div>
+        </div>
+        <p class="hint">색상 대비가 낮으면 QR코드가 잘 인식되지 않을 수 있어요.</p>
+      </div>
+    </div>
+
+    <div class="panel preview-panel">
+      <div class="preview-frame">
+        <span class="corner corner-tl" aria-hidden="true"></span>
+        <span class="corner corner-tr" aria-hidden="true"></span>
+        <span class="corner corner-bl" aria-hidden="true"></span>
+        <span class="corner corner-br" aria-hidden="true"></span>
+        <canvas id="qr-canvas" role="img" aria-label="생성된 QR코드"></canvas>
+        <div class="empty-state" id="empty-state">
+          <svg width="40" height="40" viewBox="0 0 28 28" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="2" y="2" width="24" height="24" rx="3" stroke="currentColor" stroke-width="2.5"/>
+            <rect x="10" y="10" width="8" height="8" rx="1" fill="currentColor"/>
+          </svg>
+          <strong id="empty-title">여기에 QR코드가 나타나요</strong>
+          <span id="empty-sub">왼쪽에 텍스트를 입력해보세요</span>
+        </div>
+      </div>
+      <button type="button" class="download-btn" id="download-btn" disabled>
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M8 1V11M8 11L4 7M8 11L12 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M2 13V14C2 14.5523 2.44772 15 3 15H13C13.5523 15 14 14.5523 14 14V13" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        PNG로 다운로드
+      </button>
+    </div>
+  </section>
+
+  <section class="content">
+    <div class="content-grid">
+      <div>
+        <h2>사용법</h2>
+        <ol class="steps">
+          <li>텍스트나 URL을 입력하세요</li>
+          <li>필요하면 크기와 색상을 조정하세요</li>
+          <li>PNG로 다운로드 버튼을 누르세요</li>
+        </ol>
+      </div>
+      <div>
+        <h2>이럴 때 유용해요</h2>
+        <ul class="use-cases">
+          <li>와이파이 정보 공유</li>
+          <li>명함·포스터 링크 삽입</li>
+          <li>이벤트 초대장</li>
+          <li>메뉴판·안내문</li>
+        </ul>
+      </div>
+    </div>
+
+    <div>
+      <h2>자주 묻는 질문</h2>
+      <dl>
+        <div class="faq-item">
+          <dt>입력한 텍스트가 서버에 저장되나요?</dt>
+          <dd>아니요. QR코드는 브라우저에서 직접 생성돼요. 입력한 내용은 어디로도 전송되거나 저장되지 않아요.</dd>
+        </div>
+        <div class="faq-item">
+          <dt>생성한 QR코드를 상업적으로 사용해도 되나요?</dt>
+          <dd>네, 자유롭게 사용하실 수 있어요.</dd>
+        </div>
+        <div class="faq-item">
+          <dt>어떤 형식으로 저장되나요?</dt>
+          <dd>PNG 이미지 형식으로 다운로드돼요.</dd>
+        </div>
+      </dl>
+    </div>
+  </section>
+
+  <footer>© 2026 QR그리드</footer>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+<script>
+(function () {
+  var textInput = document.getElementById('text-input');
+  var canvas = document.getElementById('qr-canvas');
+  var emptyState = document.getElementById('empty-state');
+  var emptyTitle = document.getElementById('empty-title');
+  var emptySub = document.getElementById('empty-sub');
+  var downloadBtn = document.getElementById('download-btn');
+  var sizeButtons = document.querySelectorAll('.size-btn');
+  var fgColor = document.getElementById('fg-color');
+  var bgColor = document.getElementById('bg-color');
+  var fgHex = document.getElementById('fg-hex');
+  var bgHex = document.getElementById('bg-hex');
+
+  var currentSize = 300;
+  var debounceTimer = null;
+  var libraryFailed = false;
+
+  function updateHexLabels() {
+    fgHex.textContent = fgColor.value.toUpperCase();
+    bgHex.textContent = bgColor.value.toUpperCase();
+  }
+
+  function showEmpty(title, sub) {
+    canvas.style.display = 'none';
+    emptyState.style.display = 'flex';
+    emptyTitle.textContent = title;
+    emptySub.textContent = sub;
+    downloadBtn.disabled = true;
+  }
+
+  function generate() {
+    var text = textInput.value.trim();
+
+    if (typeof QRCode === 'undefined') {
+      libraryFailed = true;
+      showEmpty('QR 라이브러리를 불러오지 못했어요', '네트워크 연결을 확인한 뒤 새로고침 해주세요');
+      return;
+    }
+
+    if (!text) {
+      showEmpty('여기에 QR코드가 나타나요', '왼쪽에 텍스트를 입력해보세요');
+      return;
+    }
+
+    QRCode.toCanvas(canvas, text, {
+      width: currentSize,
+      margin: 2,
+      errorCorrectionLevel: 'M',
+      color: { dark: fgColor.value, light: bgColor.value }
+    }, function (error) {
+      if (error) {
+        showEmpty('QR코드를 만들지 못했어요', '입력한 내용을 조금 줄여서 다시 시도해보세요');
+        return;
+      }
+      canvas.style.display = 'block';
+      emptyState.style.display = 'none';
+      downloadBtn.disabled = false;
+      canvas.classList.remove('assemble');
+      void canvas.offsetWidth;
+      canvas.classList.add('assemble');
+    });
+  }
+
+  function debouncedGenerate() {
+    clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(generate, 250);
+  }
+
+  textInput.addEventListener('input', debouncedGenerate);
+
+  fgColor.addEventListener('input', function () { updateHexLabels(); generate(); });
+  bgColor.addEventListener('input', function () { updateHexLabels(); generate(); });
+
+  sizeButtons.forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      sizeButtons.forEach(function (b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+      currentSize = parseInt(btn.getAttribute('data-size'), 10);
+      generate();
+    });
+  });
+
+  downloadBtn.addEventListener('click', function () {
+    if (downloadBtn.disabled || libraryFailed) return;
+    var raw = textInput.value.trim().slice(0, 20).replace(/[^a-zA-Z0-9가-힣]/g, '_');
+    var safeName = raw || 'qrcode';
+    var link = document.createElement('a');
+    link.download = 'qrcode_' + safeName + '.png';
+    link.href = canvas.toDataURL('image/png');
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  });
+
+  updateHexLabels();
+})();
+</script>
+</body>
+</html>
