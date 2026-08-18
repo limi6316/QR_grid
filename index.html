@@ -4,8 +4,6 @@
 <meta charset="UTF-8">
 <meta name="google-site-verification" content="O5lBHvrLP32MKMngIJ5WA3ZD_BXVQyS57BAOgA519MA" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-8884182436106269"
-     crossorigin="anonymous"></script>
 <title>QR그리드 – 무료 QR코드 생성기</title>
 <meta name="description" content="텍스트나 URL을 입력하면 QR코드를 즉시 만들고 PNG 이미지로 다운로드할 수 있는 무료 웹 도구입니다.">
 <meta property="og:title" content="QR그리드 – 무료 QR코드 생성기">
@@ -118,25 +116,46 @@
     margin-bottom: 8px;
   }
 
-  textarea#text-input {
-    width: 100%;
-    min-height: 120px;
-    padding: 14px 16px;
+  .input-row { display: flex; gap: 10px; }
+  @media (max-width: 480px) { .input-row { flex-direction: column; } }
+  input#text-input {
+    flex: 1;
+    min-width: 0;
+    height: 48px;
+    padding: 0 16px;
     border: 1.5px solid var(--border);
     border-radius: var(--radius-md);
     font-family: inherit;
     font-size: 15px;
     color: var(--ink);
-    resize: vertical;
     background: var(--bg);
     transition: border-color 0.15s ease, background 0.15s ease;
   }
-  textarea#text-input:focus {
+  input#text-input:focus {
     outline: none;
     border-color: var(--accent);
     background: var(--surface);
   }
-  textarea#text-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  input#text-input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  .generate-btn {
+    flex-shrink: 0;
+    height: 48px;
+    padding: 0 22px;
+    border: none;
+    border-radius: var(--radius-md);
+    background: var(--accent);
+    color: #fff;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .generate-btn:hover { background: var(--accent-hover); transform: translateY(-1px); }
+  .generate-btn:active { transform: translateY(0); }
+  .generate-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
   .size-group { display: flex; gap: 8px; flex-wrap: wrap; }
   .size-btn {
@@ -312,14 +331,17 @@
 
   <section class="hero">
     <h1>무료 QR코드 생성기</h1>
-    <p>텍스트나 링크를 입력하면 실시간으로 QR코드가 만들어져요. 완성되면 바로 이미지로 저장하세요.</p>
+    <p>텍스트나 링크를 입력하고 QR 생성하기를 누르면 바로 QR코드가 만들어져요. 완성되면 이미지로 저장하세요.</p>
   </section>
 
   <section class="tool">
     <div class="panel controls">
       <div class="field">
         <label for="text-input">텍스트 또는 URL</label>
-        <textarea id="text-input" placeholder="예: https://example.com" aria-label="QR코드로 변환할 텍스트"></textarea>
+        <div class="input-row">
+          <input type="text" id="text-input" placeholder="예: https://example.com" aria-label="QR코드로 변환할 텍스트">
+          <button type="button" class="generate-btn" id="generate-btn">QR 생성하기</button>
+        </div>
       </div>
 
       <div class="field">
@@ -366,7 +388,7 @@
             <rect x="10" y="10" width="8" height="8" rx="1" fill="currentColor"/>
           </svg>
           <strong id="empty-title">여기에 QR코드가 나타나요</strong>
-          <span id="empty-sub">왼쪽에 텍스트를 입력해보세요</span>
+          <span id="empty-sub">URL을 입력하고 QR 생성하기를 눌러보세요</span>
         </div>
       </div>
       <button type="button" class="download-btn" id="download-btn" disabled>
@@ -385,6 +407,7 @@
         <h2>사용법</h2>
         <ol class="steps">
           <li>텍스트나 URL을 입력하세요</li>
+          <li>QR 생성하기 버튼을 누르세요</li>
           <li>필요하면 크기와 색상을 조정하세요</li>
           <li>PNG로 다운로드 버튼을 누르세요</li>
         </ol>
@@ -431,7 +454,375 @@
   </footer>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+<script>
+/* Self-contained QR encoder — no external CDN dependency. Byte-mode, EC levels L/M/Q/H, versions 1-40.
+   Exposes a single global: encodeQR(text, 'L'|'M'|'Q'|'H') -> { moduleCount, modules, version } */
+(function (global) {
+
+var QRMath = (function () {
+  var EXP_TABLE = new Array(256);
+  var LOG_TABLE = new Array(256);
+  for (var i = 0; i < 8; i++) EXP_TABLE[i] = 1 << i;
+  for (var i = 8; i < 256; i++) {
+    EXP_TABLE[i] = EXP_TABLE[i - 4] ^ EXP_TABLE[i - 5] ^ EXP_TABLE[i - 6] ^ EXP_TABLE[i - 8];
+  }
+  for (var i = 0; i < 255; i++) LOG_TABLE[EXP_TABLE[i]] = i;
+  return {
+    glog: function (n) { if (n < 1) throw new Error('glog(' + n + ')'); return LOG_TABLE[n]; },
+    gexp: function (n) { while (n < 0) n += 255; while (n >= 256) n -= 255; return EXP_TABLE[n]; }
+  };
+})();
+
+function QRPolynomial(num, shift) {
+  var offset = 0;
+  while (offset < num.length && num[offset] === 0) offset++;
+  this.num = new Array(num.length - offset + shift);
+  for (var i = 0; i < num.length - offset; i++) this.num[i] = num[i + offset];
+}
+QRPolynomial.prototype.get = function (i) { return this.num[i]; };
+QRPolynomial.prototype.getLength = function () { return this.num.length; };
+QRPolynomial.prototype.multiply = function (e) {
+  var num = new Array(this.getLength() + e.getLength() - 1).fill(0);
+  for (var i = 0; i < this.getLength(); i++) {
+    for (var j = 0; j < e.getLength(); j++) {
+      num[i + j] ^= QRMath.gexp(QRMath.glog(this.get(i)) + QRMath.glog(e.get(j)));
+    }
+  }
+  return new QRPolynomial(num, 0);
+};
+QRPolynomial.prototype.mod = function (e) {
+  if (this.getLength() - e.getLength() < 0) return this;
+  var ratio = QRMath.glog(this.get(0)) - QRMath.glog(e.get(0));
+  var num = new Array(this.getLength());
+  for (var i = 0; i < this.getLength(); i++) num[i] = this.get(i);
+  for (var i = 0; i < e.getLength(); i++) num[i] ^= QRMath.gexp(QRMath.glog(e.get(i)) + ratio);
+  return new QRPolynomial(num, 0).mod(e);
+};
+
+function getErrorCorrectPolynomial(errorCorrectLength) {
+  var a = new QRPolynomial([1], 0);
+  for (var i = 0; i < errorCorrectLength; i++) {
+    a = a.multiply(new QRPolynomial([1, QRMath.gexp(i)], 0));
+  }
+  return a;
+}
+
+var EC_CODEWORDS_PER_BLOCK = [
+  [7, 10, 13, 17], [10, 16, 22, 28], [15, 26, 18, 22], [20, 18, 26, 16],
+  [26, 24, 18, 22], [18, 16, 24, 28], [20, 18, 18, 26], [24, 22, 22, 26],
+  [30, 22, 20, 24], [18, 26, 24, 28], [20, 30, 28, 24], [24, 22, 26, 28],
+  [26, 22, 24, 22], [30, 24, 20, 24], [22, 24, 30, 24], [24, 28, 24, 30],
+  [28, 28, 28, 28], [30, 26, 28, 28], [28, 26, 26, 26], [28, 26, 30, 28],
+  [28, 26, 28, 30], [28, 28, 30, 24], [30, 28, 30, 30], [30, 28, 30, 30],
+  [26, 28, 30, 30], [28, 28, 28, 30], [30, 28, 30, 30], [30, 28, 30, 30],
+  [30, 28, 30, 30], [30, 28, 30, 30], [30, 28, 30, 30], [30, 28, 30, 30],
+  [30, 28, 30, 30], [30, 28, 30, 30], [30, 28, 30, 30], [30, 28, 30, 30],
+  [30, 28, 30, 30], [30, 28, 30, 30], [30, 28, 30, 30], [30, 28, 30, 30]
+];
+var NUM_EC_BLOCKS = [
+  [1, 1, 1, 1], [1, 1, 1, 1], [1, 1, 2, 2], [1, 2, 2, 4],
+  [1, 2, 4, 4], [2, 4, 4, 4], [2, 4, 6, 5], [2, 4, 6, 6],
+  [2, 5, 8, 8], [4, 5, 8, 8], [4, 5, 8, 11], [4, 8, 10, 11],
+  [4, 9, 12, 16], [4, 9, 16, 16], [6, 10, 12, 18], [6, 10, 17, 16],
+  [6, 11, 16, 19], [6, 13, 18, 21], [7, 14, 21, 25], [8, 16, 20, 25],
+  [8, 17, 23, 25], [9, 17, 23, 34], [9, 18, 25, 30], [10, 20, 27, 32],
+  [12, 21, 29, 35], [12, 23, 34, 37], [12, 25, 34, 40], [13, 26, 35, 42],
+  [14, 28, 38, 45], [15, 29, 40, 48], [16, 31, 43, 51], [17, 33, 45, 54],
+  [18, 35, 48, 57], [19, 37, 51, 60], [19, 38, 53, 63], [20, 40, 56, 66],
+  [21, 43, 59, 70], [22, 45, 62, 74], [24, 47, 65, 77], [25, 49, 68, 81]
+];
+var TOTAL_CODEWORDS = [
+  26, 44, 70, 100, 134, 172, 196, 242, 292, 346, 404, 466, 532, 581, 655, 733, 815, 901, 991, 1085,
+  1156, 1258, 1364, 1474, 1588, 1706, 1828, 1921, 2051, 2185, 2323, 2465, 2611, 2761, 2876, 3034, 3196, 3362, 3532, 3706
+];
+
+function QRRSBlock(totalCount, dataCount) { this.totalCount = totalCount; this.dataCount = dataCount; }
+function getRSBlocks(typeNumber, ecLevel) {
+  var ecIndex = ecLevel;
+  var ecCount = EC_CODEWORDS_PER_BLOCK[typeNumber - 1][ecIndex];
+  var numBlocks = NUM_EC_BLOCKS[typeNumber - 1][ecIndex];
+  var totalCodewords = TOTAL_CODEWORDS[typeNumber - 1];
+  var totalDataCodewords = totalCodewords - ecCount * numBlocks;
+  var blocks = [];
+  var baseData = Math.floor(totalDataCodewords / numBlocks);
+  var extra = totalDataCodewords % numBlocks;
+  for (var i = 0; i < numBlocks; i++) {
+    var dataCount = baseData + (i >= numBlocks - extra ? 1 : 0);
+    blocks.push(new QRRSBlock(dataCount + ecCount, dataCount));
+  }
+  return blocks;
+}
+
+function QRBitBuffer() { this.buffer = []; this.length = 0; }
+QRBitBuffer.prototype.put = function (num, length) {
+  for (var i = 0; i < length; i++) this.putBit(((num >>> (length - i - 1)) & 1) === 1);
+};
+QRBitBuffer.prototype.putBit = function (bit) {
+  var bufIndex = Math.floor(this.length / 8);
+  if (this.buffer.length <= bufIndex) this.buffer.push(0);
+  if (bit) this.buffer[bufIndex] |= (0x80 >>> (this.length % 8));
+  this.length++;
+};
+
+function stringToUtf8Bytes(str) {
+  var bytes = [];
+  for (var i = 0; i < str.length; i++) {
+    var code = str.codePointAt(i);
+    if (code > 0xFFFF) i++;
+    if (code < 0x80) {
+      bytes.push(code);
+    } else if (code < 0x800) {
+      bytes.push(0xC0 | (code >> 6), 0x80 | (code & 0x3F));
+    } else if (code < 0x10000) {
+      bytes.push(0xE0 | (code >> 12), 0x80 | ((code >> 6) & 0x3F), 0x80 | (code & 0x3F));
+    } else {
+      bytes.push(0xF0 | (code >> 18), 0x80 | ((code >> 12) & 0x3F), 0x80 | ((code >> 6) & 0x3F), 0x80 | (code & 0x3F));
+    }
+  }
+  return bytes;
+}
+
+var PATTERN_POSITION_TABLE = [
+  [], [6, 18], [6, 22], [6, 26], [6, 30], [6, 34], [6, 22, 38], [6, 24, 42], [6, 26, 46], [6, 28, 50],
+  [6, 30, 54], [6, 32, 58], [6, 34, 62], [6, 26, 46, 66], [6, 26, 48, 70], [6, 26, 50, 74], [6, 30, 54, 78],
+  [6, 30, 56, 82], [6, 30, 58, 86], [6, 34, 62, 90], [6, 28, 50, 72, 94], [6, 26, 50, 74, 98], [6, 30, 54, 78, 102],
+  [6, 28, 54, 80, 106], [6, 32, 58, 84, 110], [6, 30, 58, 86, 114], [6, 34, 62, 90, 118], [6, 26, 50, 74, 98, 122],
+  [6, 30, 54, 78, 102, 126], [6, 26, 52, 78, 104, 130], [6, 30, 56, 82, 108, 134], [6, 34, 60, 86, 112, 138],
+  [6, 30, 58, 86, 114, 142], [6, 34, 62, 90, 118, 146], [6, 30, 54, 78, 102, 126, 150], [6, 24, 50, 76, 102, 128, 154],
+  [6, 28, 54, 80, 106, 132, 158], [6, 32, 58, 84, 110, 136, 162], [6, 26, 54, 82, 110, 138, 166], [6, 30, 58, 86, 114, 142, 170]
+];
+var G15 = (1 << 10) | (1 << 8) | (1 << 5) | (1 << 4) | (1 << 2) | (1 << 1) | (1 << 0);
+var G18 = (1 << 12) | (1 << 11) | (1 << 10) | (1 << 9) | (1 << 8) | (1 << 5) | (1 << 2) | (1 << 0);
+var G15_MASK = (1 << 14) | (1 << 12) | (1 << 10) | (1 << 4) | (1 << 1);
+function getBCHDigit(data) { var digit = 0; while (data !== 0) { digit++; data >>>= 1; } return digit; }
+function getBCHTypeInfo(data) {
+  var d = data << 10;
+  while (getBCHDigit(d) - getBCHDigit(G15) >= 0) d ^= (G15 << (getBCHDigit(d) - getBCHDigit(G15)));
+  return ((data << 10) | d) ^ G15_MASK;
+}
+function getBCHTypeNumber(data) {
+  var d = data << 12;
+  while (getBCHDigit(d) - getBCHDigit(G18) >= 0) d ^= (G18 << (getBCHDigit(d) - getBCHDigit(G18)));
+  return (data << 12) | d;
+}
+var MASK_FUNCS = [
+  function (i, j) { return (i + j) % 2 === 0; },
+  function (i, j) { return i % 2 === 0; },
+  function (i, j) { return j % 3 === 0; },
+  function (i, j) { return (i + j) % 3 === 0; },
+  function (i, j) { return (Math.floor(i / 2) + Math.floor(j / 3)) % 2 === 0; },
+  function (i, j) { return (i * j) % 2 + (i * j) % 3 === 0; },
+  function (i, j) { return ((i * j) % 2 + (i * j) % 3) % 2 === 0; },
+  function (i, j) { return ((i * j) % 3 + (i + j) % 2) % 2 === 0; }
+];
+
+function writeTypeInfoBits(mtx, moduleCount, bitsArr) {
+  for (var i = 0; i < 15; i++) {
+    var mod = bitsArr[i];
+    if (i < 6) mtx[i][8] = mod;
+    else if (i < 8) mtx[i + 1][8] = mod;
+    else mtx[moduleCount - 15 + i][8] = mod;
+  }
+  for (var i = 0; i < 15; i++) {
+    var mod = bitsArr[i];
+    if (i < 8) mtx[8][moduleCount - i - 1] = mod;
+    else if (i < 9) mtx[8][15 - i - 1 + 1] = mod;
+    else mtx[8][15 - i - 1] = mod;
+  }
+}
+
+function encodeQR(text, ecLevelChar) {
+  var ecLevelMap = { L: 0, M: 1, Q: 2, H: 3 };
+  var ecLevel = ecLevelMap[ecLevelChar] !== undefined ? ecLevelMap[ecLevelChar] : 1;
+  var dataBytes = stringToUtf8Bytes(text);
+
+  var typeNumber = -1;
+  for (var v = 1; v <= 40; v++) {
+    var rsBlocksTry = getRSBlocks(v, ecLevel);
+    var totalDataCountTry = 0;
+    for (var b = 0; b < rsBlocksTry.length; b++) totalDataCountTry += rsBlocksTry[b].dataCount;
+    var lengthBitsTry = v <= 9 ? 8 : 16;
+    var neededBitsTry = 4 + lengthBitsTry + dataBytes.length * 8;
+    if (Math.ceil(neededBitsTry / 8) <= totalDataCountTry) { typeNumber = v; break; }
+  }
+  if (typeNumber === -1) throw new Error('data too long');
+
+  var rsBlocks = getRSBlocks(typeNumber, ecLevel);
+  var buffer = new QRBitBuffer();
+  buffer.put(4, 4);
+  buffer.put(dataBytes.length, typeNumber <= 9 ? 8 : 16);
+  for (var i = 0; i < dataBytes.length; i++) buffer.put(dataBytes[i], 8);
+
+  var totalDataCount = 0;
+  for (var b = 0; b < rsBlocks.length; b++) totalDataCount += rsBlocks[b].dataCount;
+
+  if (buffer.length + 4 <= totalDataCount * 8) buffer.put(0, 4);
+  while (buffer.length % 8 !== 0) buffer.putBit(false);
+  var PAD0 = 0xEC, PAD1 = 0x11;
+  while (buffer.length < totalDataCount * 8) {
+    buffer.put(PAD0, 8);
+    if (buffer.length >= totalDataCount * 8) break;
+    buffer.put(PAD1, 8);
+  }
+
+  var offset = 0;
+  var dcdata = [], ecdata = [];
+  var maxDc = 0, maxEc = 0;
+  for (var r = 0; r < rsBlocks.length; r++) {
+    var dc = rsBlocks[r].dataCount, ec = rsBlocks[r].totalCount - dc;
+    maxDc = Math.max(maxDc, dc); maxEc = Math.max(maxEc, ec);
+    var d = new Array(dc);
+    for (var i = 0; i < dc; i++) d[i] = 0xff & buffer.buffer[i + offset];
+    offset += dc;
+    var rsPoly = getErrorCorrectPolynomial(ec);
+    var rawPoly = new QRPolynomial(d, rsPoly.getLength() - 1);
+    var modPoly = rawPoly.mod(rsPoly);
+    var e = new Array(rsPoly.getLength() - 1);
+    for (var i = 0; i < e.length; i++) {
+      var modIndex = i + modPoly.getLength() - e.length;
+      e[i] = modIndex >= 0 ? modPoly.get(modIndex) : 0;
+    }
+    dcdata.push(d); ecdata.push(e);
+  }
+  var totalCodeCount = 0;
+  for (var r = 0; r < rsBlocks.length; r++) totalCodeCount += rsBlocks[r].totalCount;
+  var data = new Array(totalCodeCount);
+  var index = 0;
+  for (var i = 0; i < maxDc; i++) for (var r = 0; r < rsBlocks.length; r++) if (i < dcdata[r].length) data[index++] = dcdata[r][i];
+  for (var i = 0; i < maxEc; i++) for (var r = 0; r < rsBlocks.length; r++) if (i < ecdata[r].length) data[index++] = ecdata[r][i];
+
+  var moduleCount = typeNumber * 4 + 17;
+  var posTable = PATTERN_POSITION_TABLE[typeNumber - 1];
+
+  function buildMatrixForMask(maskPattern) {
+    var mtx = [];
+    for (var i = 0; i < moduleCount; i++) mtx.push(new Array(moduleCount).fill(null));
+    function probe(row, col) {
+      for (var r = -1; r <= 7; r++) {
+        if (row + r <= -1 || moduleCount <= row + r) continue;
+        for (var c = -1; c <= 7; c++) {
+          if (col + c <= -1 || moduleCount <= col + c) continue;
+          var dark = (0 <= r && r <= 6 && (c === 0 || c === 6)) || (0 <= c && c <= 6 && (r === 0 || r === 6)) || (2 <= r && r <= 4 && 2 <= c && c <= 4);
+          mtx[row + r][col + c] = dark;
+        }
+      }
+    }
+    probe(0, 0); probe(moduleCount - 7, 0); probe(0, moduleCount - 7);
+    for (var i = 0; i < posTable.length; i++) for (var j = 0; j < posTable.length; j++) {
+      var row = posTable[i], col = posTable[j];
+      if (mtx[row][col] !== null) continue;
+      for (var r = -2; r <= 2; r++) for (var c = -2; c <= 2; c++) {
+        mtx[row + r][col + c] = (r === -2 || r === 2 || c === -2 || c === 2 || (r === 0 && c === 0));
+      }
+    }
+    for (var r = 8; r < moduleCount - 8; r++) if (mtx[r][6] === null) mtx[r][6] = (r % 2 === 0);
+    for (var c = 8; c < moduleCount - 8; c++) if (mtx[6][c] === null) mtx[6][c] = (c % 2 === 0);
+    writeTypeInfoBits(mtx, moduleCount, new Array(15).fill(false));
+    mtx[moduleCount - 8][8] = true;
+    if (typeNumber >= 7) {
+      for (var i = 0; i < 18; i++) { mtx[Math.floor(i / 3)][i % 3 + moduleCount - 8 - 3] = false; }
+      for (var i = 0; i < 18; i++) { mtx[i % 3 + moduleCount - 8 - 3][Math.floor(i / 3)] = false; }
+    }
+    var inc = -1, row = moduleCount - 1, bitIndex = 7, byteIndex = 0;
+    var maskFunc = MASK_FUNCS[maskPattern];
+    for (var col = moduleCount - 1; col > 0; col -= 2) {
+      if (col === 6) col--;
+      while (true) {
+        for (var c = 0; c < 2; c++) {
+          if (mtx[row][col - c] === null) {
+            var dark = false;
+            if (byteIndex < data.length) dark = (((data[byteIndex] >>> bitIndex) & 1) === 1);
+            if (maskFunc(row, col - c)) dark = !dark;
+            mtx[row][col - c] = dark;
+            bitIndex--;
+            if (bitIndex === -1) { byteIndex++; bitIndex = 7; }
+          }
+        }
+        row += inc;
+        if (row < 0 || moduleCount <= row) { row -= inc; inc = -inc; break; }
+      }
+    }
+    return mtx;
+  }
+
+  function penalty(mtx) {
+    var n = moduleCount, score = 0;
+    for (var r = 0; r < n; r++) {
+      var run = 1;
+      for (var c = 1; c < n; c++) {
+        if (mtx[r][c] === mtx[r][c - 1]) run++; else run = 1;
+        if (run === 5) score += 3; else if (run > 5) score += 1;
+      }
+    }
+    for (var c = 0; c < n; c++) {
+      var run = 1;
+      for (var r = 1; r < n; r++) {
+        if (mtx[r][c] === mtx[r - 1][c]) run++; else run = 1;
+        if (run === 5) score += 3; else if (run > 5) score += 1;
+      }
+    }
+    for (var r = 0; r < n - 1; r++) for (var c = 0; c < n - 1; c++) {
+      var v = mtx[r][c];
+      if (v === mtx[r][c + 1] && v === mtx[r + 1][c] && v === mtx[r + 1][c + 1]) score += 3;
+    }
+    var patt1 = [true, false, true, true, true, false, true, false, false, false, false];
+    var patt2 = [false, false, false, false, true, false, true, true, true, false, true];
+    function matchAt(arr, idx, patt) {
+      for (var k = 0; k < patt.length; k++) { if (arr[idx + k] !== patt[k]) return false; }
+      return true;
+    }
+    for (var r = 0; r < n; r++) {
+      var rowArr = mtx[r];
+      for (var c = 0; c <= n - 11; c++) {
+        if (matchAt(rowArr, c, patt1) || matchAt(rowArr, c, patt2)) score += 40;
+      }
+    }
+    for (var c = 0; c < n; c++) {
+      var colArr = []; for (var r = 0; r < n; r++) colArr.push(mtx[r][c]);
+      for (var r = 0; r <= n - 11; r++) {
+        if (matchAt(colArr, r, patt1) || matchAt(colArr, r, patt2)) score += 40;
+      }
+    }
+    var dark = 0;
+    for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) if (mtx[r][c]) dark++;
+    var ratio = Math.abs(100 * dark / (n * n) - 50) / 5;
+    score += Math.floor(ratio) * 10;
+    return score;
+  }
+
+  var bestMask = 0, bestScore = Infinity, bestMtx = null;
+  for (var m = 0; m < 8; m++) {
+    var mtx = buildMatrixForMask(m);
+    var s = penalty(mtx);
+    if (s < bestScore) { bestScore = s; bestMask = m; bestMtx = mtx; }
+  }
+
+  var ecBits = (ecLevel === 0 ? 1 : ecLevel === 1 ? 0 : ecLevel === 2 ? 3 : 2);
+  var typeInfoData = (ecBits << 3) | bestMask;
+  var bits = getBCHTypeInfo(typeInfoData);
+  var bitsArr = [];
+  for (var i = 0; i < 15; i++) bitsArr.push(((bits >> i) & 1) === 1);
+  writeTypeInfoBits(bestMtx, moduleCount, bitsArr);
+  bestMtx[moduleCount - 8][8] = true;
+
+  if (typeNumber >= 7) {
+    var vbits = getBCHTypeNumber(typeNumber);
+    for (var i = 0; i < 18; i++) {
+      var mod = ((vbits >> i) & 1) === 1;
+      bestMtx[Math.floor(i / 3)][i % 3 + moduleCount - 8 - 3] = mod;
+    }
+    for (var i = 0; i < 18; i++) {
+      var mod = ((vbits >> i) & 1) === 1;
+      bestMtx[i % 3 + moduleCount - 8 - 3][Math.floor(i / 3)] = mod;
+    }
+  }
+
+  return { moduleCount: moduleCount, modules: bestMtx, version: typeNumber };
+}
+
+global.encodeQR = encodeQR;
+})(window);
+</script>
 <script>
 (function () {
   var textInput = document.getElementById('text-input');
@@ -440,6 +831,7 @@
   var emptyTitle = document.getElementById('empty-title');
   var emptySub = document.getElementById('empty-sub');
   var downloadBtn = document.getElementById('download-btn');
+  var generateBtn = document.getElementById('generate-btn');
   var sizeButtons = document.querySelectorAll('.size-btn');
   var fgColor = document.getElementById('fg-color');
   var bgColor = document.getElementById('bg-color');
@@ -447,8 +839,7 @@
   var bgHex = document.getElementById('bg-hex');
 
   var currentSize = 300;
-  var debounceTimer = null;
-  var libraryFailed = false;
+  var lastText = ''; // last successfully-generated text; lets size/color tweaks re-render live
 
   function updateHexLabels() {
     fgHex.textContent = fgColor.value.toUpperCase();
@@ -463,61 +854,83 @@
     downloadBtn.disabled = true;
   }
 
-  function generate() {
-    var text = textInput.value.trim();
-
-    if (typeof QRCode === 'undefined') {
-      libraryFailed = true;
-      showEmpty('QR 라이브러리를 불러오지 못했어요', '네트워크 연결을 확인한 뒤 새로고침 해주세요');
-      return;
-    }
-
-    if (!text) {
-      showEmpty('여기에 QR코드가 나타나요', '왼쪽에 텍스트를 입력해보세요');
-      return;
-    }
-
-    QRCode.toCanvas(canvas, text, {
-      width: currentSize,
-      margin: 2,
-      errorCorrectionLevel: 'M',
-      color: { dark: fgColor.value, light: bgColor.value }
-    }, function (error) {
-      if (error) {
-        showEmpty('QR코드를 만들지 못했어요', '입력한 내용을 조금 줄여서 다시 시도해보세요');
-        return;
+  function renderQRToCanvas(qr, sizePx, darkColor, lightColor) {
+    var margin = 2;
+    var total = qr.moduleCount + margin * 2;
+    canvas.width = sizePx;
+    canvas.height = sizePx;
+    var ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = lightColor;
+    ctx.fillRect(0, 0, sizePx, sizePx);
+    ctx.fillStyle = darkColor;
+    function edge(i) { return Math.round(i * sizePx / total); }
+    for (var r = 0; r < qr.moduleCount; r++) {
+      for (var c = 0; c < qr.moduleCount; c++) {
+        if (qr.modules[r][c]) {
+          var x0 = edge(c + margin), x1 = edge(c + margin + 1);
+          var y0 = edge(r + margin), y1 = edge(r + margin + 1);
+          ctx.fillRect(x0, y0, x1 - x0, y1 - y0);
+        }
       }
+    }
+  }
+
+  function generateFrom(text) {
+    if (!text) {
+      showEmpty('여기에 QR코드가 나타나요', 'URL을 입력하고 QR 생성하기를 눌러보세요');
+      lastText = '';
+      return;
+    }
+    try {
+      var qr = encodeQR(text, 'M');
+      renderQRToCanvas(qr, currentSize, fgColor.value, bgColor.value);
       canvas.style.display = 'block';
       emptyState.style.display = 'none';
       downloadBtn.disabled = false;
+      lastText = text;
       canvas.classList.remove('assemble');
       void canvas.offsetWidth;
       canvas.classList.add('assemble');
-    });
+    } catch (e) {
+      showEmpty('QR코드를 만들지 못했어요', '입력한 내용을 조금 줄여서 다시 시도해보세요');
+      lastText = '';
+    }
   }
 
-  function debouncedGenerate() {
-    clearTimeout(debounceTimer);
-    debounceTimer = setTimeout(generate, 250);
+  function handleGenerateClick() {
+    generateFrom(textInput.value.trim());
   }
 
-  textInput.addEventListener('input', debouncedGenerate);
+  generateBtn.addEventListener('click', handleGenerateClick);
+  textInput.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      handleGenerateClick();
+    }
+  });
 
-  fgColor.addEventListener('input', function () { updateHexLabels(); generate(); });
-  bgColor.addEventListener('input', function () { updateHexLabels(); generate(); });
+  fgColor.addEventListener('input', function () {
+    updateHexLabels();
+    if (lastText) generateFrom(lastText);
+  });
+  bgColor.addEventListener('input', function () {
+    updateHexLabels();
+    if (lastText) generateFrom(lastText);
+  });
 
   sizeButtons.forEach(function (btn) {
     btn.addEventListener('click', function () {
       sizeButtons.forEach(function (b) { b.classList.remove('active'); });
       btn.classList.add('active');
       currentSize = parseInt(btn.getAttribute('data-size'), 10);
-      generate();
+      if (lastText) generateFrom(lastText);
     });
   });
 
   downloadBtn.addEventListener('click', function () {
-    if (downloadBtn.disabled || libraryFailed) return;
-    var raw = textInput.value.trim().slice(0, 20).replace(/[^a-zA-Z0-9가-힣]/g, '_');
+    if (downloadBtn.disabled) return;
+    var raw = lastText.slice(0, 20).replace(/[^a-zA-Z0-9가-힣]/g, '_');
     var safeName = raw || 'qrcode';
     var link = document.createElement('a');
     link.download = 'qrcode_' + safeName + '.png';
